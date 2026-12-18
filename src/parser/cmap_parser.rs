@@ -215,7 +215,7 @@ fn cmap_codespace_and_mappings(input: ParserInput) -> NomResult<Vec<CMapSection>
 }
 
 fn codespace_range_section(input: ParserInput) -> NomResult<CMapSection> {
-    let begin_section = (digit1, space1, tag(&b"begincodespacerange"[..]), multispace1);
+    let begin_section = (digit1, space1, tag(&b"begincodespacerange"[..]), multispace0);
     let end_section = (tag(&b"endcodespacerange"[..]), multispace1);
     let parse_range = delimited(space0, code_range_pair, multispace1);
     let (rest_of_input, ranges_result) = delimited(begin_section, many1(parse_range), end_section).parse(input)?;
@@ -256,7 +256,7 @@ fn hex_u16(input: ParserInput) -> NomResult<u16> {
 }
 
 fn bf_char_section(input: ParserInput) -> NomResult<CMapSection> {
-    let begin_section = (digit1, space1, tag(&b"beginbfchar"[..]), multispace1);
+    let begin_section = (digit1, space1, tag(&b"beginbfchar"[..]), multispace0);
     let end_section = (tag(&b"endbfchar"[..]), multispace1);
     let bf_char_line = delimited(space0, separated_pair(source_code, space0, target_string), multispace1);
     // Some real-world ToUnicode CMaps contain sections like `0 beginbfchar ... endbfchar`.
@@ -277,7 +277,7 @@ fn target_string(input: ParserInput) -> NomResult<Vec<u16>> {
 }
 
 fn bf_range_section(input: ParserInput) -> NomResult<CMapSection> {
-    let begin_section = (digit1, space1, tag(&b"beginbfrange"[..]), multispace1);
+    let begin_section = (digit1, space1, tag(&b"beginbfrange"[..]), multispace0);
     let end_section = (tag(&b"endbfrange"[..]), multispace1);
     // Some real-world ToUnicode CMaps contain sections like `0 beginbfrange ... endbfrange`.
     // Accept empty sections to avoid failing extraction (specifically calling extract_text)
@@ -311,6 +311,15 @@ mod tests {
     fn test_span(s: &'_ [u8]) -> ParserInput<'_> {
         s
     }
+    #[test]
+    fn a_section_starts_without_a_space() {
+        // Aspose.PDF writes `1 begincodespacerange<000F> <0288>`: the first
+        // code right after the keyword.
+        let data = b"/CIDInit /ProcSet findresource begin\r\n\r\n12 dict begin\r\n\r\nbegincmap\r\n\r\n/CIDSystemInfo 3 dict dup begin\r\n/Registry (Adobe) def\r\n/Ordering (Identity) def\r\n/Supplement 0 def\r\nend def\r\n\r\n/CMapName /Aspose-Identity-UCS def\r\n/CMapType 2 def\r\n/WMode 0 def\r\n\r\n1 begincodespacerange<000F> <0288>\r\nendcodespacerange\r\n\r\n2 beginbfrange\r\n<002A> <002A> <0047>\r\n<0048> <0048> <0065>\r\nendbfrange\r\nendcmap\r\nCMapName currentdict /CMap defineresource pop\r\nend\r\nend\r\n";
+        let sections = parse(test_span(data)).expect("parsed");
+        assert_eq!(sections.len(), 2);
+    }
+
     #[test]
     fn parse_1byte_source_code() {
         let data = b"<0A>";
